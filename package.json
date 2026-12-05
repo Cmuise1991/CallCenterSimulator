@@ -1,0 +1,24 @@
+{
+  "name": "customer-call-simulator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Class demo: an AI angry customer calls a classmate; the page shows a live anger meter and a result.",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test tests/",
+    "vendor": "esbuild scripts/vapi-web-entry.js --bundle --format=esm --platform=browser --minify --legal-comments=none --outfile=public/vendor/vapi-web.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.104.1",
+    "dotenv": "17.4.2",
+    "express": "5.2.1"
+  },
+  "devDependencies": {
+    "@vapi-ai/web": "2.7.1",
+    "esbuild": "0.28.2"
+  }
+}

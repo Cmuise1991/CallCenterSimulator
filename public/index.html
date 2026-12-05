@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Angry Line — Customer Call Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800;900&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-level="0" data-view="gate">
+  <div class="heat" aria-hidden="true"></div>
+  <div class="grain" aria-hidden="true"></div>
+
+  <header class="masthead">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-name">The Angry Line</span>
+    </div>
+    <div class="masthead-note">NorthLink Internet · Support desk simulator</div>
+  </header>
+
+  <main>
+    <!-- 1. Passcode -->
+    <section class="view view-gate" data-view-name="gate">
+      <form class="gate-card" id="gate-form" autocomplete="off">
+        <p class="eyebrow">Presenter access</p>
+        <h1>Line is locked.</h1>
+        <p class="lede">Enter the passcode to open the switchboard.</p>
+        <div class="gate-row">
+          <input id="passcode" type="password" placeholder="Passcode" aria-label="Passcode" required>
+          <button class="btn btn-primary" type="submit">Unlock</button>
+        </div>
+        <p class="form-error" id="gate-error" role="alert"></p>
+      </form>
+    </section>
+
+    <!-- 2. Pick a caller -->
+    <section class="view view-setup" data-view-name="setup" data-tab="call">
+      <div class="tabs" role="tablist">
+        <button class="tab" type="button" role="tab" id="tab-call" data-tab="call" aria-selected="true" aria-controls="panel-call">Take a call</button>
+        <button class="tab" type="button" role="tab" id="tab-sheet" data-tab="sheet" aria-selected="false" aria-controls="panel-sheet">Cheat sheet</button>
+      </div>
+
+      <div class="tab-panel panel-call" id="panel-call" role="tabpanel" aria-labelledby="tab-call">
+      <div class="setup-head">
+        <p class="eyebrow">Step 1 · Who is calling?</p>
+        <h1>Five customers.<br>None of them are happy.</h1>
+        <p class="lede">Pick a caller. Take the call on a phone or right here in the browser, answer as the support rep, and the room watches how they react to you.</p>
+      </div>
+
+      <div class="caller-grid" id="caller-grid" role="radiogroup" aria-label="Caller"></div>
+
+      <div class="brief" id="brief" hidden aria-live="polite">
+        <p class="eyebrow" id="brief-title">Caller brief</p>
+        <div class="brief-grid">
+          <div class="brief-item">
+            <h2>What they want</h2>
+            <p id="brief-wants"></p>
+          </div>
+          <div class="brief-item brief-soft">
+            <h2>Soft spot · down two levels</h2>
+            <p id="brief-soft"></p>
+          </div>
+          <div class="brief-item brief-sore">
+            <h2>Sore spot · up two levels</h2>
+            <p id="brief-sore"></p>
+          </div>
+        </div>
+        <p class="brief-offer"><span class="say-label">Offer this</span> <span id="brief-offer"></span></p>
+      </div>
+
+      <div class="dial-bar">
+        <label class="field">
+          <span class="field-label">Step 2 · Take the call on</span>
+          <select id="number-select" aria-label="Where to take the call"></select>
+        </label>
+        <button class="btn btn-primary btn-call" id="call-btn" disabled>
+          <span class="btn-call-icon" aria-hidden="true"></span>
+          <span id="call-btn-label">Pick a caller</span>
+        </button>
+      </div>
+      <p class="form-error" id="setup-error" role="alert"></p>
+      <p class="fine-print">Say <strong>“end simulation”</strong> at any point and the caller drops the act and hangs up. Not sure what to say? Open the <button class="link" type="button" id="sheet-link">cheat sheet</button> first.</p>
+      </div>
+
+      <div class="tab-panel panel-sheet playbook" id="panel-sheet" role="tabpanel" aria-labelledby="tab-sheet">
+        <div class="playbook-head">
+          <p class="eyebrow">Before you pick up</p>
+          <h1>What to say<br>when they're yelling.</h1>
+          <p class="lede">Never worked a support desk? Read this once, take a couple of calls, and you will have it.</p>
+        </div>
+
+        <div class="play-grid">
+          <article class="play play-wide">
+            <h2>Phone introduction</h2>
+            <p class="script">“Thank you for calling NorthLink Internet, this is <span class="slot">your name</span>. How can I help you today?”</p>
+            <ul class="parts">
+              <li><strong>The company</strong> so they know they reached the right place.</li>
+              <li><strong>Your name</strong> so they are talking to a person.</li>
+              <li><strong>An offer of help</strong> so the first thing they hear is on their side.</li>
+            </ul>
+            <p class="play-note">The caller says nothing until you greet them. Then ask for their name and use it for the rest of the call.</p>
+          </article>
+
+          <article class="play">
+            <h2>The order that works</h2>
+            <ol class="steps">
+              <li><strong>Greet.</strong> Company, your name, offer of help.</li>
+              <li><strong>Listen.</strong> Let them finish. Never cut in.</li>
+              <li><strong>Acknowledge.</strong> Name the feeling and apologise, with no excuses.</li>
+              <li><strong>Repeat it back.</strong> Their problem in your words, including what they already tried.</li>
+              <li><strong>Own it and commit.</strong> Say what you will do, and by when.</li>
+            </ol>
+            <p class="play-note">A fix offered while the caller is still Angry or above is refused. They need to feel heard first.</p>
+          </article>
+
+          <article class="play play-full">
+            <h2>Show understanding</h2>
+            <ul class="phrases">
+              <li>“I completely understand why you're upset.”</li>
+              <li>“If I'm hearing you right, …”</li>
+              <li>“I can hear how frustrating this has been.”</li>
+              <li>“I'm sorry that happened. That's not the service you should be getting.”</li>
+              <li>“Let me make sure I have this right: …”</li>
+              <li>“You've been more than patient with us.”</li>
+              <li>“That would frustrate me too.”</li>
+              <li>“Thank you for telling me that.”</li>
+            </ul>
+            <p class="play-note">Finish the sentence with their own details. “I understand” on its own sounds like a script; “I understand you've restarted the modem five times” sounds like you listened.</p>
+          </article>
+
+          <article class="play play-full">
+            <h2>Rebuttals · they say, you say</h2>
+            <dl class="rebuttals">
+              <div><dt>“I've explained this three times already.”</dt><dd>“You shouldn't have to again. Here's what I have so far: … Tell me if I've missed anything.”</dd></div>
+              <div><dt>“Get me your supervisor.”</dt><dd>“I can do that. I'd also like the chance to fix this myself right now, so you don't have to start over with someone new.”</dd></div>
+              <div><dt>“I'm cancelling. I'm done with you people.”</dt><dd>“After what you've been through, I understand why. Before you go, let me put right what went wrong.”</dd></div>
+              <div><dt>“You're just reading me a script.”</dt><dd>“No script. Here is exactly what I'm doing for you right now: …”</dd></div>
+              <div><dt>“Nobody ever calls back.”</dt><dd>“I will. My name is <span class="slot">your name</span>, and you'll hear from me by <span class="slot">a time</span>.”</dd></div>
+              <div><dt>“That's not good enough.”</dt><dd>“That's fair. What would make this right for you?”</dd></div>
+              <div><dt>“I don't have time for this.”</dt><dd>“Then I'll be quick. Here's what I'm doing this minute: …”</dd></div>
+              <div><dt>“Are you even listening to me?”</dt><dd>“I am. You said … Have I got that right?”</dd></div>
+              <div><dt>Swearing at you, insults, “you're useless”</dt><dd>“I want to help you, and I need us to keep this respectful so I can.”</dd></div>
+            </dl>
+            <p class="play-note">Never answer with “calm down”, “that's our policy”, “there's nothing I can do” or “as I already said”. Each one pushes the caller up a level.</p>
+          </article>
+
+          <article class="play play-full">
+            <h2>Caller by caller · the hints</h2>
+            <div class="hint-grid" id="hint-grid"></div>
+          </article>
+
+          <article class="play col-down">
+            <h2>Brings them down a level</h2>
+            <ul class="moves" id="calming-moves"></ul>
+          </article>
+
+          <article class="play col-up">
+            <h2>Pushes them up a level</h2>
+            <ul class="moves" id="escalating-moves"></ul>
+          </article>
+
+          <article class="play play-full">
+            <h2>Tips and tricks</h2>
+            <ul class="tips">
+              <li><strong>Make the fix up.</strong> You have no real system. Invent a technician time, a credit amount, a reference number. The caller accepts any plausible detail.</li>
+              <li><strong>Put a time on it.</strong> “A technician will be there by nine tomorrow” lands. “We'll look into it” does not.</li>
+              <li><strong>Write down their name and account number.</strong> Asking for something twice pushes them up.</li>
+              <li><strong>Ask before a hold.</strong> “Can I put you on hold for one minute while I check?” Then come back when you said you would.</li>
+              <li><strong>It is not about you.</strong> They are angry at the company. Keep an even tone and go back to the problem.</li>
+              <li><strong>If it turns abusive, set a boundary.</strong> “I want to help you, and I need us to keep this respectful so I can.” If it carries on, warn them once and end the call politely. That is correct handling, not a failure.</li>
+              <li><strong>Close the loop.</strong> Recap what you will do and when, give your name again, and ask if there is anything else.</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Live call -->
+    <section class="view view-live" data-view-name="live">
+      <div class="live-grid">
+        <aside class="meter-panel">
+          <p class="eyebrow">Anger level</p>
+          <div class="meter" id="meter" aria-hidden="true"></div>
+          <div class="meter-readout" aria-live="polite">
+            <span class="meter-number" id="meter-number">4</span>
+            <span class="meter-name" id="meter-name">Angry</span>
+          </div>
+        </aside>
+
+        <div class="live-main">
+          <div class="live-top">
+            <div>
+              <p class="eyebrow" id="live-status">Dialling…</p>
+              <h1 id="live-name">Dana Whitlock</h1>
+              <p class="lede" id="live-line"></p>
+            </div>
+            <div class="live-clock">
+              <span class="clock" id="live-clock">0:00</span>
+              <button class="btn btn-ghost" id="end-btn">End call</button>
+            </div>
+          </div>
+
+          <div class="trigger-chip" id="trigger-chip" hidden></div>
+
+          <div class="captions" id="captions" aria-live="polite">
+            <p class="captions-empty" id="captions-empty">Answer the phone and greet the customer. They will not speak until you do.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Result -->
+    <section class="view view-result" data-view-name="result">
+      <div class="result-wait" id="result-wait">
+        <div class="spinner" aria-hidden="true"></div>
+        <p>Reviewing the call…</p>
+      </div>
+
+      <div class="result-body" id="result-body" hidden>
+        <p class="eyebrow" id="result-eyebrow">Result</p>
+        <h1 class="verdict" id="verdict"></h1>
+
+        <div class="shift">
+          <div class="shift-end">
+            <span class="shift-num" id="shift-from-num"></span>
+            <span class="shift-name" id="shift-from-name"></span>
+            <span class="shift-cap">Picked up</span>
+          </div>
+          <div class="shift-arrow" id="shift-arrow" aria-hidden="true"></div>
+          <div class="shift-end">
+            <span class="shift-num" id="shift-to-num"></span>
+            <span class="shift-name" id="shift-to-name"></span>
+            <span class="shift-cap">Hung up</span>
+          </div>
+          <div class="shift-chart" id="shift-chart"></div>
+        </div>
+
+        <p class="summary" id="summary"></p>
+
+        <div class="columns">
+          <div class="col col-down">
+            <h2>What calmed them</h2>
+            <ul id="calming-list"></ul>
+          </div>
+          <div class="col col-up">
+            <h2>What set them off</h2>
+            <ul id="escalating-list"></ul>
+          </div>
+        </div>
+
+        <div class="takeaways">
+          <div class="takeaway" id="did-well-box">
+            <h2>Keep doing</h2>
+            <p id="did-well"></p>
+          </div>
+          <div class="takeaway takeaway-next">
+            <h2>Next time</h2>
+            <p id="do-differently"></p>
+          </div>
+        </div>
+
+        <div class="moments" id="moments-box">
+          <h2>The moments that moved the needle</h2>
+          <ol id="moments"></ol>
+        </div>
+
+        <div class="result-actions">
+          <button class="btn btn-primary" id="again-btn">Take another call</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js" type="module"></script>
+</body>
+</html>

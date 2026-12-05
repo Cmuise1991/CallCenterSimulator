@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Secrets: keys, passcode, classmates' phone numbers (.env.example is the safe template)
+.env
+.env.*
+!.env.example
+
+# Call records: transcripts of real people's voices
+data/
+
+# Project notes vault (personal working notes) and the upstream builder clone inside it
+00_brain/
+
+# Local tooling and editor state
+.claude/
+.vscode/
+.idea/
+.DS_Store
+
+# Logs and scratch
+*.log
+npm-debug.log*
+*.tmp.mjs
