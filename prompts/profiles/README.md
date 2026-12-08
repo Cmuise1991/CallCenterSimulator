@@ -19,7 +19,7 @@ it into the base prompt (`../customer.md`).
 
 | File | Caller | Starts at | Story |
 |---|---|---|---|
-| `01-dana-whitlock.md` | Dana Whitlock | 4 Angry | Café owner, three days without internet |
+| `01-dana-whitlock.md` | Dana Whitlock | 1 Calm | Café owner, three days without internet. Calm until one wrong word; every trigger moves her up two levels |
 | `02-walter-pruitt.md` | Walter Pruitt | 2 Irritated | Retired, bill jumped with no warning |
 | `03-priya-nair.md` | Priya Nair | 3 Frustrated | Works from home, connection drops every afternoon |
 | `04-marcus-bellamy.md` | Marcus Bellamy | 5 Hostile | Cancelled months ago, now in collections |

@@ -54,7 +54,7 @@ test('the real prompt files load and assemble with no slots or human notes left'
     assert.ok(p.repOffer.length > 10, `${p.id} has a sample offer for the rep`);
     assert.ok(!assemblePrompt(base, p).includes(p.repOffer), 'the sample offer is not sent to the caller agent');
     assert.ok(p.voiceProvider && p.voiceId, `${p.id} has a voice`);
-    assert.ok(p.startingLevel >= 2 && p.startingLevel <= 5, 'nobody starts at 1 or 6');
+    assert.ok(p.startingLevel >= 1 && p.startingLevel <= 5, 'nobody starts at 6');
   }
   assert.deepEqual(Object.keys(publicProfile(profiles[0])).sort(), ['cardLine', 'id', 'name', 'repOffer', 'softSpot', 'soreSpot', 'startingLevel', 'startingLevelName', 'wants']);
 });
