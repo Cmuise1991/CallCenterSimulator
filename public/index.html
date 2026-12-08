@@ -48,7 +48,7 @@
       <div class="setup-head">
         <p class="eyebrow">Step 1 · Who is calling?</p>
         <h1>Five customers.<br>None of them are happy.</h1>
-        <p class="lede">Pick a caller. Take the call on a phone or right here in the browser, answer as the support rep, and the room watches how they react to you.</p>
+        <p class="lede">Pick a caller. Take the call on a phone, in the browser, or by typing, answer as the support rep, and the room watches how they react to you.</p>
       </div>
 
       <div class="caller-grid" id="caller-grid" role="radiogroup" aria-label="Caller"></div>
@@ -249,6 +249,21 @@
         </div>
       </div>
     </section>
+
+    <!-- Text chat: docked bottom right while a typed conversation is open -->
+    <aside class="chat" id="chat" hidden aria-label="Text chat with the customer">
+      <header class="chat-head">
+        <span class="chat-dot" aria-hidden="true"></span>
+        <span class="chat-title" id="chat-title">Customer</span>
+        <span class="chat-sub">Text chat</span>
+      </header>
+      <div class="chat-log" id="chat-log" aria-live="polite"></div>
+      <p class="chat-error" id="chat-error" role="alert"></p>
+      <form class="chat-form" id="chat-form" autocomplete="off">
+        <textarea id="chat-input" rows="2" maxlength="600" placeholder="Type your greeting…" aria-label="Your message"></textarea>
+        <button class="btn btn-primary chat-send" type="submit" id="chat-send">Send</button>
+      </form>
+    </aside>
 
     <!-- 4. Result -->
     <section class="view view-result" data-view-name="result">

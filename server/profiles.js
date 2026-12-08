@@ -113,6 +113,11 @@ export function cleanBasePrompt(base) {
     .trim();
 }
 
+// The addition for typed conversations (prompts/text-chat.md), without its notes to humans.
+export function loadTextChatPrompt(file = path.join(PROMPTS_DIR, 'text-chat.md')) {
+  return cleanBasePrompt(fs.readFileSync(file, 'utf8'));
+}
+
 export function assemblePrompt(base, profile) {
   const filled = cleanBasePrompt(base)
     .replaceAll('{{caller_name}}', profile.name)

@@ -7,13 +7,16 @@ import { clampLevel, computeVerdict, levelName } from './levels.js';
 const ACTIVE = new Set(['starting', 'queued', 'ringing', 'in-progress']);
 const TRACK_DEBOUNCE_MS = 500;
 const MAX_STEP = 2;            // the meter never jumps more than the sore/soft spot allows
-const REPORT_GRACE_MS = 8000;  // how long to wait for the end-of-call webhook before using the fallback
+const REPORT_GRACE_MS = 8000;
+const TEXT_IDLE_MS = 10 * 60 * 1000; // a text chat nobody has typed in for this long is closed
+const TEXT_MESSAGE_MAX = 600;
+const TEXT_REP_TURNS_MAX = 40;  // how long to wait for the end-of-call webhook before using the fallback
 
 export class CallError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
-export function createCallManager({ vapi, judge, buildAssistantFor, phoneNumberId, persist = () => {}, log = () => {}, now = () => Date.now(), timers = { setTimeout, clearTimeout } }) {
+export function createCallManager({ vapi, judge, buildAssistantFor, phoneNumberId, chat = null, textPromptFor = null, persist = () => {}, log = () => {}, now = () => Date.now(), timers = { setTimeout, clearTimeout } }) {
   const calls = new Map();        // our id -> call
   const byVapiId = new Map();     // vapi call id -> our id
   const subscribers = new Map();  // our id -> Set<fn>
@@ -48,13 +51,19 @@ export function createCallManager({ vapi, judge, buildAssistantFor, phoneNumberI
     };
   }
 
+  // Only one voice call at a time (one phone number, one room). Text chats do not count: they
+  // use no phone line, so several people can type at once.
   function activeCall() {
-    for (const c of calls.values()) if (ACTIVE.has(c.status)) return c;
+    for (const c of calls.values()) if (c.mode !== 'text' && ACTIVE.has(c.status)) return c;
     return null;
   }
 
   async function startCall({ profile, profilePublic, number, numberMasked, mode = 'phone' }) {
-    if (activeCall()) throw new CallError(409, 'A call is already in progress. End it before starting another.');
+    if (mode === 'text') {
+      if (!chat || !textPromptFor) throw new CallError(400, 'Text chat is not set up on this server.');
+    } else if (activeCall()) {
+      throw new CallError(409, 'A call is already in progress. End it before starting another.');
+    }
     const call = {
       id: crypto.randomUUID(),
       mode, // 'phone' rings a number; 'web' is taken in the browser
@@ -77,9 +86,19 @@ export function createCallManager({ vapi, judge, buildAssistantFor, phoneNumberI
       error: null,
       // internal
       tracking: false, trackDirty: false, trackTimer: null, finalized: false, graceTimer: null,
+      systemPrompt: null, replying: false, idleTimer: null, // text chat only
       levelBeforeRepTurn: [], // level when each rep turn began, so a turn is never counted twice
     };
     calls.set(call.id, call);
+    if (mode === 'text') {
+      // Nothing to dial: the chat is open as soon as it exists, waiting for the rep's greeting.
+      call.systemPrompt = textPromptFor(profile);
+      call.status = 'in-progress';
+      call.connectedAt = now();
+      touchText(call);
+      emit(call);
+      return snapshot(call);
+    }
     let webCall = null;
     try {
       const assistant = buildAssistantFor(profile);
@@ -104,6 +123,54 @@ export function createCallManager({ vapi, judge, buildAssistantFor, phoneNumberI
     emit(call);
     // The room address goes to the page once, in this reply only.
     return webCall ? { ...snapshot(call), webCall } : snapshot(call);
+  }
+
+  // ---- Text chat ----
+  function touchText(call) {
+    timers.clearTimeout(call.idleTimer);
+    call.idleTimer = timers.setTimeout(() => finalize(call, { endedReason: 'text-chat-idle' }), TEXT_IDLE_MS);
+  }
+
+  // The rep typed a message: record it, get the customer's reply, and end if they hung up.
+  async function sendMessage(id, text) {
+    const call = calls.get(id);
+    if (!call) throw new CallError(404, 'No such call.');
+    if (call.mode !== 'text') throw new CallError(400, 'This call is not a text chat.');
+    if (call.finalized || !ACTIVE.has(call.status)) throw new CallError(409, 'This chat has ended.');
+    const clean = String(text ?? '').replace(/\s+/g, ' ').trim();
+    if (!clean) throw new CallError(400, 'Type a message first.');
+    if (clean.length > TEXT_MESSAGE_MAX) throw new CallError(400, `Keep each message under ${TEXT_MESSAGE_MAX} characters.`);
+    if (call.replying) throw new CallError(409, 'Wait for the customer to answer.');
+    if (call.levelBeforeRepTurn.length >= TEXT_REP_TURNS_MAX) {
+      finalize(call, { endedReason: 'text-chat-too-long' });
+      throw new CallError(409, 'This chat has reached its length limit and has ended.');
+    }
+
+    call.replying = true;
+    touchText(call);
+    const turnsBefore = call.turns.length;
+    addTurn(call, 'rep', clean);
+    emit(call);
+    try {
+      const reply = await chat.reply({ systemPrompt: call.systemPrompt, turns: call.turns.map((t) => ({ ...t })) });
+      if (call.finalized) return snapshot(call); // ended from the page while the reply was on its way
+      if (reply.text) addTurn(call, 'customer', reply.text);
+      touchText(call);
+      if (reply.ended) finalize(call, { endedReason: 'assistant-ended-call' });
+      else emit(call);
+      return snapshot(call);
+    } catch (err) {
+      log('text chat reply failed', err.message);
+      // Take the unanswered message back out so the rep can send it again.
+      if (!call.finalized && call.turns.length === turnsBefore + 1 && call.turns.at(-1).role === 'rep') {
+        call.turns.pop();
+        call.levelBeforeRepTurn.pop();
+        emit(call);
+      }
+      throw new CallError(502, 'The customer did not answer. Send your message again.');
+    } finally {
+      call.replying = false;
+    }
   }
 
   function applyStatus(call, status, endedReason) {
@@ -190,6 +257,7 @@ export function createCallManager({ vapi, judge, buildAssistantFor, phoneNumberI
     call.finalized = true;
     timers.clearTimeout(call.graceTimer);
     timers.clearTimeout(call.trackTimer);
+    timers.clearTimeout(call.idleTimer);
     call.status = 'ended';
     call.endedAt = call.endedAt ?? now();
     call.endedReason = endedReason ?? call.endedReason;
@@ -286,6 +354,10 @@ export function createCallManager({ vapi, judge, buildAssistantFor, phoneNumberI
     const call = calls.get(id);
     if (!call) throw new CallError(404, 'No such call.');
     if (!ACTIVE.has(call.status)) return snapshot(call);
+    if (call.mode === 'text') {
+      finalize(call, { endedReason: 'customer-ended-call' });
+      return snapshot(call);
+    }
     if (!call.controlUrl && call.mode === 'web') {
       // The browser never got into the room (microphone refused, network), so no webhook has
       // arrived and there is nothing to hang up. Close it here so the next call can start.
@@ -303,6 +375,7 @@ export function createCallManager({ vapi, judge, buildAssistantFor, phoneNumberI
 
   return {
     startCall,
+    sendMessage,
     handleWebhook,
     refreshFromVapi,
     endCall,

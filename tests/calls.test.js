@@ -218,3 +218,72 @@ test('a browser call that never connected can be closed so the next one can star
   assert.deepEqual(manager.activeIds(), []);
   await start(manager); // no 409
 });
+
+function textSetup({ replies = [], track = [] } = {}) {
+  const timers = fakeTimers();
+  const saved = [];
+  const seen = [];
+  const chat = { async reply(input) { seen.push(input); const r = replies.shift(); if (r instanceof Error) throw r; return r ?? { text: 'Fine.', ended: false }; } };
+  const judge = {
+    async trackLevel(input) { return track.shift() ?? { level: input.previousLevel, direction: 'none', trigger: '' }; },
+    async scoreCall() { return { final_level: 2, peak_level: 4, ending: 'good', timeline: [], calming_triggers_hit: [], escalating_triggers_hit: [], summary: 'S', did_well: 'W', do_differently: 'D' }; },
+  };
+  const vapi = { createCall: async () => ({ id: 'vapi-1', status: 'queued', monitor: { controlUrl: 'https://ctl/1' } }), getCall: async () => ({}), endCall: async () => {} };
+  let clock = 1000;
+  const manager = createCallManager({ vapi, judge, phoneNumberId: 'pn', buildAssistantFor: () => ({}), chat, textPromptFor: (p) => `PROMPT for ${p.name}`, persist: (s, t) => saved.push({ s, t }), timers, now: () => (clock += 1000) });
+  const open = () => manager.startCall({ profile, profilePublic, mode: 'text', numberMasked: 'Text chat' });
+  return { manager, timers, saved, seen, open };
+}
+
+test('a text chat is live at once, sends the whole conversation to the customer, and records the reply', async () => {
+  const { manager, seen, open } = textSetup({ replies: [{ text: 'Three days. Three days with no internet.', ended: false }, { text: 'Okay. Thank you.', ended: false }] });
+  const call = await open();
+  assert.equal(call.mode, 'text');
+  assert.equal(call.status, 'in-progress');
+  const after = await manager.sendMessage(call.id, '  Thanks for calling NorthLink,   this is Sam.  ');
+  assert.deepEqual(after.turns.map((t) => [t.role, t.text]), [['rep', 'Thanks for calling NorthLink, this is Sam.'], ['customer', 'Three days. Three days with no internet.']]);
+  assert.equal(seen[0].systemPrompt, 'PROMPT for Dana Whitlock');
+  await manager.sendMessage(call.id, 'I am sorry about that.');
+  assert.deepEqual(seen[1].turns.map((t) => t.role), ['rep', 'customer', 'rep']);
+});
+
+test('a text chat ends when the customer hangs up, and is scored like a call', async () => {
+  const { manager, saved, open } = textSetup({ replies: [{ text: 'Thanks, Sam. Goodbye.', ended: true }] });
+  const call = await open();
+  await manager.sendMessage(call.id, 'A technician will be there at nine tomorrow.');
+  await new Promise((r) => setImmediate(r));
+  const done = manager.get(call.id);
+  assert.equal(done.status, 'ended');
+  assert.equal(done.resultStatus, 'ready');
+  assert.equal(done.result.verdict, 'calmed');
+  assert.match(saved[0].t, /^REP: A technician/);
+  await assert.rejects(manager.sendMessage(call.id, 'Hello?'), (e) => e.status === 409);
+});
+
+test('a failed reply takes the message back out so it can be sent again', async () => {
+  const { manager, open } = textSetup({ replies: [new Error('overloaded'), { text: 'Finally.', ended: false }] });
+  const call = await open();
+  await assert.rejects(manager.sendMessage(call.id, 'Hello, this is Sam.'), (e) => e.status === 502);
+  assert.equal(manager.get(call.id).turns.length, 0);
+  const after = await manager.sendMessage(call.id, 'Hello, this is Sam.');
+  assert.deepEqual(after.turns.map((t) => t.text), ['Hello, this is Sam.', 'Finally.']);
+});
+
+test('text chats do not block voice calls or each other, and close when idle or ended', async () => {
+  const { manager, timers, open } = textSetup();
+  const a = await open();
+  const b = await open();
+  await start(manager); // a phone call can still start
+  await assert.rejects(manager.sendMessage(a.id, ''), (e) => e.status === 400);
+  await assert.rejects(manager.sendMessage(a.id, 'x'.repeat(601)), (e) => e.status === 400);
+  await assert.rejects(manager.sendMessage('nope', 'hi'), (e) => e.status === 404);
+  assert.equal((await manager.endCall(b.id)).status, 'ended');
+  await timers.flush(); // the idle timer fires for the chat nobody typed in
+  assert.equal(manager.get(a.id).status, 'ended');
+  assert.equal(manager.get(a.id).result.verdict, 'incomplete');
+});
+
+test('text chat is refused when the server has no chat set up', async () => {
+  const { manager } = setup();
+  await assert.rejects(manager.startCall({ profile, profilePublic, mode: 'text', numberMasked: 'Text chat' }), (e) => e.status === 400);
+});

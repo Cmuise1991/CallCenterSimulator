@@ -21,6 +21,8 @@ server-side; the page did not update (fixed, not yet re-tested by Chad).
   `eleven_turbo_v2_5`, falling back to Cartesia `sonic-3` (`VOICE_PROVIDER=cartesia` uses Cartesia only).
 - Calls can also be taken in the browser (Vapi web call) when `VAPI_PUBLIC_KEY` is set. The page
   uses Vapi's web SDK, bundled once into `public/vendor/vapi-web.js` (`npm run vendor`).
+- Text chat: the rep can type to the caller instead of talking. This runs on our own Claude key
+  (`claude-sonnet-5-5`, override with `TEXT_CHAT_MODEL`) with no Vapi involved.
 - A dedicated Twilio number (`TWILIO_PHONE_NUMBER` in `.env`), imported into Vapi, used only for this.
 - Claude API (our own key) for the judge: `claude-haiku-5-5` drives the live meter,
   `claude-sonnet-5-5` scores the call at the end.
@@ -31,6 +33,7 @@ server-side; the page did not update (fixed, not yet re-tested by Chad).
 |---|---|
 | `00_brain/` | Obsidian vault: the project's memory (decisions, design notes, daily log) |
 | `prompts/customer.md` | Base customer prompt, source of truth, with `{{caller_name}}`, `{{starting_level}}`, `{{profile}}` slots |
+| `prompts/text-chat.md` | Addition to the customer prompt for typed conversations |
 | `prompts/profiles/` | The five callers. Frontmatter holds name, card line, starting level, voice, and `rep_offer` (sample fix line for the cheat sheet; not sent to the agent) |
 | `server/index.js` | Entry point: reads `.env`, wires everything, opens the tunnel |
 | `server/app.js` | HTTP routes: `/api/*` (passcode), `/webhook/vapi` (secret), static files |
@@ -38,9 +41,10 @@ server-side; the page did not update (fixed, not yet re-tested by Chad).
 | `server/judge.js` | Claude calls: live level tracking and end-of-call scoring |
 | `server/vapi.js` | Vapi REST wrapper and the per-call assistant definition |
 | `server/profiles.js` | Loads prompts and assembles the system prompt |
+| `server/chat.js` | Text chat: asks Claude for the customer's next typed reply |
 | `server/issues.js` | Report form: turns a classmate's report into a GitHub issue on the project's repo |
 | `server/phone.js`, `levels.js`, `tunnel.js` | Number allowlist, level names and verdict rule, Cloudflare quick tunnel |
-| `public/` | The page: passcode, caller cards and brief, cheat sheet tab, report-an-issue tab, live meter, result |
+| `public/` | The page: passcode, caller cards and brief, cheat sheet tab, report-an-issue tab, live meter, text chat box, result |
 | `tests/*.test.js` | Unit tests (`npm test`) |
 | `tests/*.live.mjs` | Manual checks that hit real APIs (cost a few cents, place no calls) |
 | `data/calls/` | One JSON per finished call, with transcript and result (gitignored) |
@@ -60,6 +64,11 @@ server-side; the page did not update (fixed, not yet re-tested by Chad).
    (calmed / escalated / held) is computed in code from start level vs final level.
 7. If a webhook is missed, a 5-second poll of Vapi's call record finishes the call instead.
 
+A text chat (`mode: "text"`) skips Vapi. The page sends each typed message to
+`POST /api/calls/:id/messages`; the server adds it to the transcript, asks Claude for the
+customer's reply with the same prompt plus `prompts/text-chat.md`, and returns the call state.
+Steps 4 to 6 are unchanged. The customer ends the chat with an `end_call` tool.
+
 ## Commands
 
 ```bash
@@ -71,6 +80,8 @@ pm2 restart call-simulator        # needed after editing anything in prompts/ or
 npm run vendor                    # rebuild public/vendor/vapi-web.js after upgrading @vapi-ai/web
 node tests/webcall.live.mjs       # has Vapi create a browser call and deletes it (nobody joins)
 node tests/assistant.live.mjs     # has Vapi validate all five callers' config (no call placed)
+node tests/chat.live.mjs          # a short typed conversation with Priya through the real Claude API
+node tests/usage.live.mjs         # what the calls have cost so far, from Vapi's records
 node tests/level6.live.mjs        # text simulation of the worst-case rep vs Marcus
 node tests/judge.live.mjs         # live meter + scoring against sample transcripts
 ```
@@ -119,7 +130,11 @@ Port: **3017** (`PORT` in `.env`).
   `POST /api/issues`, so classmates need no GitHub account. It is hidden until `GITHUB_TOKEN` is
   set (a fine-grained token for that one repo with Issues read and write). Reports are public.
   Limits: 5 per visitor per hour, 40 a day in total; `@` mentions are defused.
-- **One call at a time.** A second start returns 409 until the first ends.
+- **One voice call at a time.** A second phone or browser call returns 409 until the first ends.
+  Text chats do not count: several can run at once, alongside a voice call.
+- **Text chat limits.** 600 characters a message, 40 rep messages a chat, and a chat nobody has
+  typed in for 10 minutes is closed and scored. Each message costs one Claude reply plus one
+  meter reading. If a reply fails, the message is taken back out so it can be sent again.
 - **Claude structured output:** no `minimum`/`maximum` in schemas; thinking is disabled for the
   live meter call for speed.
 - **Level 6 in text tests is demeaning but light on profanity.** If it needs to be harsher, edit the

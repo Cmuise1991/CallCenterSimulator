@@ -59,6 +59,7 @@ function renderSetup() {
   select.replaceChildren();
   // 'web' takes the call in this browser; a number id rings that phone.
   if (state.config.webCalls) { const o = el('option', '', 'This browser (microphone)'); o.value = 'web'; select.append(o); }
+  if (state.config.textChat) { const o = el('option', '', 'Text chat (type instead of talking)'); o.value = 'text'; select.append(o); }
   state.config.numbers.forEach((n) => { const o = el('option', '', `Phone ${n.label}`); o.value = n.id; select.append(o); });
   const saved = localStorage.getItem('target');
   if (saved !== null && [...select.options].some((o) => o.value === saved)) select.value = saved;
@@ -132,11 +133,12 @@ $('number-select').addEventListener('change', (e) => localStorage.setItem('targe
 $('call-btn').addEventListener('click', async () => {
   const target = $('number-select').value;
   const web = target === 'web';
+  const text = target === 'text';
   $('call-btn').disabled = true;
-  $('call-btn-label').textContent = web ? 'Connecting…' : 'Dialling…';
+  $('call-btn-label').textContent = web || text ? 'Connecting…' : 'Dialling…';
   try {
     if (web) await checkMicrophone(); // ask before the call exists, so a refusal costs nothing
-    const body = web ? { profileId: state.profileId, mode: 'web' } : { profileId: state.profileId, numberId: Number(target) };
+    const body = web || text ? { profileId: state.profileId, mode: target } : { profileId: state.profileId, numberId: Number(target) };
     const call = await api('/calls', { method: 'POST', body: JSON.stringify(body) });
     openCall(call);
     if (web) joinWebCall(call);
@@ -185,7 +187,8 @@ function leaveWebCall() {
 function openCall(call) {
   state.lastLevel = null;
   state.liveSince = null;
-  const empty = el('p', 'captions-empty', call.mode === 'web' ? 'Greet the customer out loud. They will not speak until you do.' : 'Answer the phone and greet the customer. They will not speak until you do.');
+  const EMPTY = { web: 'Greet the customer out loud. They will not speak until you do.', text: 'Type your greeting in the chat box at the bottom right. The customer will not write until you do.' };
+  const empty = el('p', 'captions-empty', EMPTY[call.mode] ?? 'Answer the phone and greet the customer. They will not speak until you do.');
   empty.id = 'captions-empty';
   $('captions').replaceChildren(empty);
   $('trigger-chip').hidden = true;
@@ -193,6 +196,7 @@ function openCall(call) {
   $('end-btn').textContent = 'End call';
   $('live-clock').textContent = '0:00';
   buildMeter();
+  openChat(call);
   setView('live');
   render(call);
   startPolling(call.id);
@@ -226,6 +230,7 @@ function buildMeter() {
   });
 }
 
+const TEXT_STATUS_TEXT = { 'in-progress': 'Live in the chat' };
 const WEB_STATUS_TEXT = { starting: 'Connecting…', queued: 'Connecting…', ringing: 'Connecting…' };
 const STATUS_TEXT = { starting: 'Dialling…', queued: 'Dialling…', ringing: 'Ringing. Pick up the phone.', 'in-progress': 'Live on the line', ended: 'Call ended', failed: 'Call failed' };
 
@@ -235,7 +240,7 @@ function render(call) {
 
   $('live-name').textContent = call.profile.name;
   $('live-line').textContent = call.profile.cardLine;
-  $('live-status').textContent = (call.mode === 'web' && WEB_STATUS_TEXT[call.status]) || STATUS_TEXT[call.status] || call.status;
+  $('live-status').textContent = (call.mode === 'web' && WEB_STATUS_TEXT[call.status]) || (call.mode === 'text' && TEXT_STATUS_TEXT[call.status]) || STATUS_TEXT[call.status] || call.status;
   $('live-status').classList.toggle('pulse', call.status === 'in-progress');
   if (call.status === 'in-progress' && !state.liveSince) state.liveSince = Date.now();
 
@@ -263,6 +268,7 @@ function render(call) {
   state.lastLevel = call.level;
 
   renderCaptions(call);
+  renderChat(call);
 }
 
 function renderCaptions(call) {
@@ -312,6 +318,7 @@ const HEADLINES = {
 function renderEnded(call) {
   clearInterval(state.clockTimer);
   leaveWebCall();
+  $('chat').hidden = true;
   setView('result');
   if (call.status === 'failed') {
     stopPolling();
@@ -406,11 +413,81 @@ function drawChart(r) {
 }
 
 $('again-btn').addEventListener('click', () => {
+  $('chat').hidden = true;
   stopPolling();
   state.call = null;
   renderSetup();
   setView('setup');
 });
+
+// ---------- Text chat ----------
+function openChat(call) {
+  const on = call.mode === 'text';
+  $('chat').hidden = !on;
+  if (!on) return;
+  $('chat-title').textContent = call.profile.name;
+  $('chat-log').replaceChildren(el('p', 'chat-empty', 'Greet the customer the way you would answer the phone. They are waiting for you.'));
+  $('chat-error').textContent = '';
+  $('chat-input').value = '';
+  $('chat-input').placeholder = 'Type your greeting…';
+  setChatBusy(false);
+  setTimeout(() => $('chat-input').focus(), 50);
+}
+
+function setChatBusy(busy) {
+  state.chatBusy = busy;
+  $('chat-send').disabled = busy;
+  $('chat-log').querySelector('.chat-typing')?.remove();
+  if (busy) {
+    const typing = el('div', 'bubble customer chat-typing');
+    typing.append(el('span'), el('span'), el('span'));
+    $('chat-log').append(typing);
+    $('chat-log').scrollTop = $('chat-log').scrollHeight;
+  }
+}
+
+function renderChat(call) {
+  if (call.mode !== 'text' || !call.turns.length) return;
+  const log = $('chat-log');
+  log.querySelector('.chat-empty')?.remove();
+  const typing = log.querySelector('.chat-typing');
+  const bubbles = [...log.querySelectorAll('.bubble:not(.chat-typing)')];
+  while (bubbles.length > call.turns.length) bubbles.pop().remove(); // an unanswered message was taken back
+  let changed = false;
+  call.turns.forEach((turn, i) => {
+    let b = bubbles[i];
+    if (!b) { b = el('div', `bubble ${turn.role}`); log.insertBefore(b, typing ?? null); changed = true; }
+    if (b.textContent !== turn.text) { b.textContent = turn.text; changed = true; }
+  });
+  if (changed) log.scrollTop = log.scrollHeight;
+  $('chat-input').placeholder = 'Type your reply…';
+}
+
+async function sendChat() {
+  const input = $('chat-input');
+  const text = input.value.trim();
+  if (!text || state.chatBusy || !state.call) return;
+  $('chat-error').textContent = '';
+  input.value = '';
+  // Show the message straight away; the server's copy replaces it when the reply arrives.
+  $('chat-log').querySelector('.chat-empty')?.remove();
+  $('chat-log').append(el('div', 'bubble rep', text));
+  setChatBusy(true);
+  try {
+    const call = await api(`/calls/${state.call.id}/messages`, { method: 'POST', body: JSON.stringify({ text }) });
+    setChatBusy(false);
+    render(call);
+  } catch (err) {
+    setChatBusy(false);
+    $('chat-error').textContent = err.message;
+    if (!input.value) input.value = text; // give the message back so it can be sent again
+    [...$('chat-log').querySelectorAll('.bubble.rep')].at(-1)?.remove();
+  }
+  input.focus();
+}
+
+$('chat-form').addEventListener('submit', (e) => { e.preventDefault(); sendChat(); });
+$('chat-input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); } });
 
 // ---------- Report an issue ----------
 $('report-btn').addEventListener('click', () => { stopPolling(); state.call = null; renderSetup(); setView('setup'); setTab('report'); });

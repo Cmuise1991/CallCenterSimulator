@@ -38,7 +38,7 @@ function visitorKey(req) {
   return forwarded.at(-1) || req.socket?.remoteAddress || 'unknown';
 }
 
-export function createApp({ manager, profiles, allowedNumbers, passcode, webhookSecret, playbook = { calming: [], escalating: [] }, webCallsEnabled = false, issues = null, isReady = () => true, log = () => {}, now = () => Date.now() }) {
+export function createApp({ manager, profiles, allowedNumbers, passcode, webhookSecret, playbook = { calming: [], escalating: [] }, webCallsEnabled = false, textChatEnabled = false, issues = null, isReady = () => true, log = () => {}, now = () => Date.now() }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '2mb' }));
@@ -90,25 +90,29 @@ export function createApp({ manager, profiles, allowedNumbers, passcode, webhook
       profiles: profiles.map(publicProfile),
       playbook,
       webCalls: webCallsEnabled,
+      textChat: textChatEnabled,
       issues: issues ? { listUrl: issues.listUrl } : null,
       numbers: allowedNumbers.map((n, i) => ({ id: i, label: maskNumber(n) })),
     });
   });
 
   api.post('/calls', async (req, res) => {
-    if (!isReady()) return res.status(503).json({ error: 'The server is still starting up. Try again in a few seconds.' });
     const profile = profiles.find((p) => p.id === req.body?.profileId);
     // The browser only ever sends an index into the allowlist, never a phone number.
     const numberId = req.body?.numberId;
     const number = Number.isInteger(numberId) ? allowedNumbers[numberId] : undefined;
-    const web = req.body?.mode === 'web';
+    const mode = ['web', 'text'].includes(req.body?.mode) ? req.body.mode : 'phone';
+    // Voice calls need the public address for Vapi's webhooks; a text chat does not.
+    if (mode !== 'text' && !isReady()) return res.status(503).json({ error: 'The server is still starting up. Try again in a few seconds.' });
     if (!profile) return res.status(400).json({ error: 'Pick a caller.' });
-    if (web && !webCallsEnabled) return res.status(400).json({ error: 'Browser calls are not set up on this server.' });
-    if (!web && !number) return res.status(400).json({ error: 'Pick a phone number from the list.' });
+    if (mode === 'web' && !webCallsEnabled) return res.status(400).json({ error: 'Browser calls are not set up on this server.' });
+    if (mode === 'text' && !textChatEnabled) return res.status(400).json({ error: 'Text chat is not set up on this server.' });
+    if (mode === 'phone' && !number) return res.status(400).json({ error: 'Pick a phone number from the list.' });
     try {
-      const call = await manager.startCall(web
-        ? { profile, profilePublic: publicProfile(profile), mode: 'web', numberMasked: 'This browser' }
-        : { profile, profilePublic: publicProfile(profile), mode: 'phone', number, numberMasked: maskNumber(number) });
+      const where = { web: 'This browser', text: 'Text chat' };
+      const call = await manager.startCall(mode === 'phone'
+        ? { profile, profilePublic: publicProfile(profile), mode, number, numberMasked: maskNumber(number) }
+        : { profile, profilePublic: publicProfile(profile), mode, numberMasked: where[mode] });
       res.status(201).json(call);
     } catch (err) {
       res.status(err instanceof CallError ? err.status : 500).json({ error: err.message });
@@ -119,6 +123,15 @@ export function createApp({ manager, profiles, allowedNumbers, passcode, webhook
     const call = manager.get(req.params.id);
     if (!call) return res.status(404).json({ error: 'No such call.' });
     res.json(call);
+  });
+
+  // Text chat: one typed message from the rep; the reply comes back in the call state.
+  api.post('/calls/:id/messages', async (req, res) => {
+    try {
+      res.json(await manager.sendMessage(req.params.id, req.body?.text));
+    } catch (err) {
+      res.status(err instanceof CallError ? err.status : 500).json({ error: err instanceof CallError ? err.message : 'The message could not be sent.' });
+    }
   });
 
   api.post('/calls/:id/end', async (req, res) => {

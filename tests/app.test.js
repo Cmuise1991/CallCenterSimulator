@@ -175,3 +175,25 @@ test('a report GitHub refuses comes back as an error, not a crash', async () => 
     assert.match((await res.json()).error, /Bad credentials/);
   });
 });
+
+test('text chat starts without a phone or a public address, and messages go to the call manager', async () => {
+  await withServer({}, async ({ call }) => {
+    assert.equal((await call('/api/calls', { method: 'POST', headers: pass, body: { profileId: 'dana-whitlock', mode: 'text' } })).status, 400);
+    assert.equal((await (await call('/api/config', { headers: pass })).json()).textChat, false);
+  });
+  const sent = [];
+  const manager = {
+    startCall: async (args) => ({ id: 'c1', mode: args.mode, status: 'in-progress' }),
+    sendMessage: async (id, text) => { sent.push([id, text]); return { id, turns: [{ role: 'rep', text }] }; },
+    handleWebhook: () => true, get: () => null, endCall: async () => ({}), subscribe: () => () => {},
+  };
+  await withServer({ textChatEnabled: true, isReady: () => false, manager }, async ({ call }) => {
+    const started = await call('/api/calls', { method: 'POST', headers: pass, body: { profileId: 'dana-whitlock', mode: 'text' } });
+    assert.equal(started.status, 201, 'no public address needed');
+    assert.equal((await started.json()).mode, 'text');
+    assert.equal((await call('/api/calls/c1/messages', { method: 'POST', body: { text: 'hi' } })).status, 401);
+    const res = await call('/api/calls/c1/messages', { method: 'POST', headers: pass, body: { text: 'Hello there' } });
+    assert.equal(res.status, 200);
+    assert.deepEqual(sent, [['c1', 'Hello there']]);
+  });
+});

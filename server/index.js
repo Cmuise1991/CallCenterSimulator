@@ -6,10 +6,11 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { createApp } from './app.js';
 import { createCallManager } from './calls.js';
+import { createCustomerChat } from './chat.js';
 import { createIssueReporter } from './issues.js';
 import { createJudge, extractRulebook } from './judge.js';
 import { parseAllowlist } from './phone.js';
-import { assemblePrompt, cleanBasePrompt, extractPlaybook, loadBasePrompt, loadProfiles, withVoiceProvider } from './profiles.js';
+import { assemblePrompt, cleanBasePrompt, extractPlaybook, loadBasePrompt, loadProfiles, loadTextChatPrompt, withVoiceProvider } from './profiles.js';
 import { startQuickTunnel } from './tunnel.js';
 import { buildAssistant, createVapiClient } from './vapi.js';
 
@@ -49,6 +50,14 @@ const judge = env.ANTHROPIC_API_KEY?.trim()
   : null;
 if (!judge) log('ANTHROPIC_API_KEY is not set: calls will work, but there will be no live meter and no scoring.');
 
+// Text chat (typing instead of talking) runs on our own Claude key, so it needs the same key.
+const textChatPrompt = loadTextChatPrompt();
+const chat = env.ANTHROPIC_API_KEY?.trim()
+  ? createCustomerChat({ apiKey: env.ANTHROPIC_API_KEY.trim(), ...(env.TEXT_CHAT_MODEL?.trim() ? { model: env.TEXT_CHAT_MODEL.trim() } : {}) })
+  : null;
+
+log(chat ? 'Text chat is on' : 'ANTHROPIC_API_KEY is not set: text chat is switched off.');
+
 const dataDir = path.join(ROOT, 'data', 'calls');
 fs.mkdirSync(dataDir, { recursive: true });
 const persist = (state, transcript) => {
@@ -65,6 +74,8 @@ const manager = createCallManager({
   vapi,
   judge,
   phoneNumberId: env.VAPI_PHONE_NUMBER_ID.trim(),
+  chat,
+  textPromptFor: (profile) => `${assemblePrompt(basePrompt, profile)}\n\n${textChatPrompt}`,
   persist,
   log,
   buildAssistantFor: (profile) => buildAssistant({
@@ -89,6 +100,7 @@ const app = createApp({
   playbook: extractPlaybook(cleanBasePrompt(basePrompt)),
   allowedNumbers,
   webCallsEnabled: Boolean(vapiPublicKey),
+  textChatEnabled: Boolean(chat),
   issues,
   passcode: env.PAGE_PASSCODE.trim(),
   webhookSecret: env.VAPI_WEBHOOK_SECRET.trim(),
