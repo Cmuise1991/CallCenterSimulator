@@ -139,7 +139,9 @@ Port: **3017** (`PORT` in `.env`).
   live meter call for speed.
 - **Level 6 in text tests is demeaning but light on profanity.** If it needs to be harsher, edit the
   Level 6 section and the level 6 sample line in `prompts/customer.md`.
-- The stop phrase is "end simulation"; the page also has an End call button.
+- The kill word is "papaya" (`STOP_WORD` in `server/levels.js`, also named in `prompts/customer.md`;
+  keep the two the same). The server ends the call the moment it appears in a transcript or a typed
+  message, without waiting for the customer. The page also has an End call button.
 
 ## Working style
 

@@ -287,3 +287,32 @@ test('text chat is refused when the server has no chat set up', async () => {
   const { manager } = setup();
   await assert.rejects(manager.startCall({ profile, profilePublic, mode: 'text', numberMasked: 'Text chat' }), (e) => e.status === 400);
 });
+
+test('the kill word hangs up a voice call as soon as it is heard, even mid-sentence', async () => {
+  const { manager, vapi } = setup();
+  const { id } = await start(manager);
+  manager.handleWebhook(msg('transcript', { role: 'user', transcriptType: 'final', transcript: 'The papayas are lovely this year' }));
+  assert.deepEqual(vapi.ended, ['https://ctl/1']);
+  manager.handleWebhook(msg('transcript', { role: 'user', transcriptType: 'partial', transcript: 'papaya' }));
+  assert.equal(vapi.ended.length, 1, 'it only hangs up once');
+  manager.handleWebhook(msg('end-of-call-report', { endedReason: 'assistant-ended-call', artifact: { transcript: 'User: Papaya' } }));
+  await new Promise((r) => setImmediate(r));
+  assert.equal(manager.get(id).endedReason, 'stop-word');
+});
+
+test('a partial transcript with the kill word hangs up before the final one arrives', async () => {
+  const { manager, vapi } = setup();
+  await start(manager);
+  manager.handleWebhook(msg('transcript', { role: 'user', transcriptType: 'partial', transcript: 'okay PAPAYA' }));
+  assert.equal(vapi.ended.length, 1);
+});
+
+test('the kill word ends a text chat without asking the customer for a reply', async () => {
+  const { manager, seen, open } = textSetup();
+  const call = await open();
+  const after = await manager.sendMessage(call.id, 'Papaya!');
+  assert.equal(after.status, 'ended');
+  assert.equal(after.endedReason, 'stop-word');
+  assert.equal(seen.length, 0);
+  await assert.rejects(manager.sendMessage(call.id, 'Hello?'), (e) => e.status === 409);
+});

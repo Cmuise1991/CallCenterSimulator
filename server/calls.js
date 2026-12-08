@@ -2,7 +2,7 @@
 // live anger level, and producing the result when it ends. No HTTP in here, so it is testable.
 
 import crypto from 'node:crypto';
-import { clampLevel, computeVerdict, levelName } from './levels.js';
+import { clampLevel, computeVerdict, levelName, saysStopWord } from './levels.js';
 
 const ACTIVE = new Set(['starting', 'queued', 'ringing', 'in-progress']);
 const TRACK_DEBOUNCE_MS = 500;
@@ -146,6 +146,14 @@ export function createCallManager({ vapi, judge, buildAssistantFor, phoneNumberI
       throw new CallError(409, 'This chat has reached its length limit and has ended.');
     }
 
+    if (saysStopWord(clean)) {
+      // The kill word ends the chat here; the customer is not asked for a reply.
+      addTurn(call, 'rep', clean);
+      call.stopped = true;
+      finalize(call, {});
+      return snapshot(call);
+    }
+
     call.replying = true;
     touchText(call);
     const turnsBefore = call.turns.length;
@@ -260,7 +268,7 @@ export function createCallManager({ vapi, judge, buildAssistantFor, phoneNumberI
     timers.clearTimeout(call.idleTimer);
     call.status = 'ended';
     call.endedAt = call.endedAt ?? now();
-    call.endedReason = endedReason ?? call.endedReason;
+    call.endedReason = call.stopped ? 'stop-word' : endedReason ?? call.endedReason;
 
     const transcript = transcriptText(call, reportTranscript);
     const repSpoke = /^REP:/m.test(transcript);
@@ -309,6 +317,13 @@ export function createCallManager({ vapi, judge, buildAssistantFor, phoneNumberI
     persist(snapshot(call), transcript);
   }
 
+  function hangUpOnStopWord(call) {
+    call.stopped = true;
+    log('stop word heard, ending the call', call.id);
+    if (!call.controlUrl) return log('no control address yet, so the call could not be ended from here', call.id);
+    Promise.resolve(vapi.endCall(call.controlUrl)).catch((err) => log('ending the call on the stop word failed', err.message));
+  }
+
   // One Vapi server message. Returns true if it belonged to a call we know.
   function handleWebhook(message) {
     const call = calls.get(byVapiId.get(message?.call?.id));
@@ -322,6 +337,8 @@ export function createCallManager({ vapi, judge, buildAssistantFor, phoneNumberI
         break;
       case 'transcript':
       case 'transcript[transcriptType="final"]':
+        // The kill word hangs up as soon as it is heard, even in a half-finished transcript.
+        if (!call.stopped && saysStopWord(message.transcript)) hangUpOnStopWord(call);
         if (message.transcriptType && message.transcriptType !== 'final') break;
         addTurn(call, message.role === 'assistant' || message.role === 'bot' ? 'customer' : 'rep', message.transcript);
         emit(call);

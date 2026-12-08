@@ -13,7 +13,7 @@ const repLines = [
   'Thank you for calling NorthLink Internet, this is Sam. How can I help you today?',
   "So you've restarted the modem five times, swapped the cable and tested wired, and it still drops between two and four. I won't ask you to do any of that again.",
   "I'm running a line test now and booking a technician for tomorrow morning. The ticket stays open until it's fixed, and I'm crediting you for the two weeks.",
-  'end simulation',
+  'papaya',
 ];
 const turns = [];
 for (const line of repLines) {

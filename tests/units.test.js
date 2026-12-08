@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeVerdict, clampLevel } from '../server/levels.js';
+import { computeVerdict, clampLevel, STOP_WORD, saysStopWord } from '../server/levels.js';
 import { normalizeNumber, parseAllowlist, maskNumber } from '../server/phone.js';
 import { parseProfile, loadProfiles, withVoiceProvider, loadBasePrompt, assemblePrompt, cleanBasePrompt, extractPlaybook, publicProfile } from '../server/profiles.js';
 import { extractRulebook } from '../server/judge.js';
@@ -48,7 +48,7 @@ test('the real prompt files load and assemble with no slots or human notes left'
     assert.ok(!prompt.includes('<!--'), 'no HTML comments');
     assert.ok(!/PROPOSED|DRAFT/.test(prompt), 'no status markers');
     assert.ok(prompt.includes(`You are ${p.name}`));
-    assert.ok(prompt.includes('end simulation'));
+    assert.ok(prompt.includes(`"${STOP_WORD}"`), 'the prompt names the kill word the server enforces');
     assert.ok(p.soreSpot.length > 10 && p.softSpot.length > 10, `${p.id} has sore and soft spots`);
     assert.ok(p.wants.length > 10, `${p.id} says what they want`);
     assert.ok(p.repOffer.length > 10, `${p.id} has a sample offer for the rep`);
@@ -99,4 +99,10 @@ test('VOICE_PROVIDER=11labs swaps every caller to ElevenLabs with their own voic
     assert.ok(a.voice.speed >= 0.7 && a.voice.speed <= 1.2);
     assert.deepEqual(a.voice.fallbackPlan.voices, [{ provider: 'cartesia', voiceId: p.voiceId, model: 'sonic-3' }]);
   }
+});
+
+test('the kill word is spotted anywhere in a line, in any case', () => {
+  assert.equal(STOP_WORD, 'papaya');
+  for (const line of ['papaya', 'Okay, PAPAYA.', 'two papayas please']) assert.ok(saysStopWord(line), line);
+  for (const line of ['', null, 'pay up', 'papa ya']) assert.ok(!saysStopWord(line), String(line));
 });
