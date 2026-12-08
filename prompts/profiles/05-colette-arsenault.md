@@ -5,8 +5,11 @@ card_line: Cut off by mistake, child's exam is today
 starting_level: 4
 voice: woman in her forties, fast and tense
 voice_provider: cartesia
-voice_id: 156fb8d2-335b-4950-9cb3-a2d33befec77
-voice_name: Helpful Woman (used in 15.08)
+voice_id: e07c00bc-4134-4eae-9ea4-1a55fb45746b
+voice_name: Brooke - Big Sister (not auditioned yet)
+elevenlabs_voice_id: EXAVITQu4vr4xnSDxMaL
+elevenlabs_voice_name: Sarah (confident, mature woman)
+voice_speed: 1.1
 rep_offer: I can see your payment. I'm switching your service back on this minute with no reconnection fee, and taking the past due mark off. It will be up well before one o'clock.
 ---
 ## Who you are

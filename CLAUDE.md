@@ -17,7 +17,8 @@ server-side; the page did not update (fixed, not yet re-tested by Chad).
 - Static front end in `public/` (plain HTML, CSS, JS).
 - Vapi places the call. The assistant is sent inline with every call (a "transient" assistant),
   so nothing has to be kept in sync in the Vapi dashboard.
-- Customer model: `claude-sonnet-4-6` through Vapi (override with `VAPI_MODEL`). Voices: Cartesia `sonic-3`.
+- Customer model: `claude-sonnet-4-6` through Vapi (override with `VAPI_MODEL`). Voices: ElevenLabs
+  `eleven_turbo_v2_5`, falling back to Cartesia `sonic-3` (`VOICE_PROVIDER=cartesia` uses Cartesia only).
 - Calls can also be taken in the browser (Vapi web call) when `VAPI_PUBLIC_KEY` is set. The page
   uses Vapi's web SDK, bundled once into `public/vendor/vapi-web.js` (`npm run vendor`).
 - A dedicated Twilio number (`TWILIO_PHONE_NUMBER` in `.env`), imported into Vapi, used only for this.
@@ -37,8 +38,9 @@ server-side; the page did not update (fixed, not yet re-tested by Chad).
 | `server/judge.js` | Claude calls: live level tracking and end-of-call scoring |
 | `server/vapi.js` | Vapi REST wrapper and the per-call assistant definition |
 | `server/profiles.js` | Loads prompts and assembles the system prompt |
+| `server/issues.js` | Report form: turns a classmate's report into a GitHub issue on the project's repo |
 | `server/phone.js`, `levels.js`, `tunnel.js` | Number allowlist, level names and verdict rule, Cloudflare quick tunnel |
-| `public/` | The page: passcode, caller cards and brief, cheat sheet tab, live meter, result |
+| `public/` | The page: passcode, caller cards and brief, cheat sheet tab, report-an-issue tab, live meter, result |
 | `tests/*.test.js` | Unit tests (`npm test`) |
 | `tests/*.live.mjs` | Manual checks that hit real APIs (cost a few cents, place no calls) |
 | `data/calls/` | One JSON per finished call, with transcript and result (gitignored) |
@@ -77,9 +79,11 @@ Port: **3017** (`PORT` in `.env`).
 
 ## Gotchas
 
-- **Public address.** Vapi must reach this server over HTTPS. With `PUBLIC_BASE_URL` empty the
-  server opens a Cloudflare quick tunnel and prints a `trycloudflare.com` address; it changes on
-  every restart. Set `PUBLIC_BASE_URL` to a stable address before demo day.
+- **Public address.** Vapi must reach this server over HTTPS. The stable address is a Tailscale
+  Funnel on this machine's tailnet name, port 8443, forwarding to port 3017
+  (`tailscale funnel status` shows it; `tailscale funnel --https=8443 off` removes it). Put that
+  address in `PUBLIC_BASE_URL`. With `PUBLIC_BASE_URL` empty the server opens a Cloudflare quick
+  tunnel instead and prints a `trycloudflare.com` address that changes on every restart.
 - **Cloudflare quick tunnels do not pass server-sent events.** The page hung on "Dialling" in the
   first real test because of this, so it polls instead. The `/events` route still exists but is unused.
 - **The tunnel can fail to open on a restart** (`cloudflared exited early (code 1)` in the log,
@@ -95,9 +99,15 @@ Port: **3017** (`PORT` in `.env`).
   page. With the key unset, the browser option is hidden and phone calls are unaffected.
 - **Browser calls need an https page.** The microphone is blocked on the plain-http Tailscale
   address; use the tunnel or `PUBLIC_BASE_URL` address (or localhost).
-- **Voices must be Cartesia ids Vapi accepts.** ElevenLabs ids were rejected because Vapi checks
-  them against the linked ElevenLabs account. Run `tests/assistant.live.mjs` after changing a voice.
-  Dana's and Priya's voices have not been listened to yet.
+- **Voices.** Each profile has an ElevenLabs voice (used by default) and a Cartesia voice (the
+  fallback if ElevenLabs fails; the only voice with `VOICE_PROVIDER=cartesia`). ElevenLabs needs an
+  API key linked in the Vapi dashboard under Integrations; a restricted key was refused there, an
+  unrestricted one worked. Without a working key Vapi rejects the voices ("Couldn't Find 11labs
+  Voice"). Run `node tests/assistant.live.mjs` (or `... cartesia`) after changing any voice.
+  ElevenLabs usage is billed to that ElevenLabs account. Only Marcus's Cartesia voice has been
+  listened to.
+- **Vapi can start rejecting a voice id that used to work.** On 2026-12-07 three Cartesia ids
+  failed validation every time ("Couldn't Reach Cartesia To Validate Voice") while others passed.
 - **Voicemail detection is off on purpose.** A rep's scripted greeting sounds like a recording.
 - **The customer cannot stay silent** and must never write stage directions; the voice reads
   every character. Both are covered in the prompt's Voice rules.
@@ -105,6 +115,10 @@ Port: **3017** (`PORT` in `.env`).
 - **Passcode lockout.** Five wrong passcodes in a row lock that visitor out for 15 minutes, even
   with the right one (429). Visitors are told apart by the last `X-Forwarded-For` entry, which the
   tunnel sets. A restart clears all lockouts.
+- **Report form.** The "Report an issue" tab files a GitHub issue on the project's repo through
+  `POST /api/issues`, so classmates need no GitHub account. It is hidden until `GITHUB_TOKEN` is
+  set (a fine-grained token for that one repo with Issues read and write). Reports are public.
+  Limits: 5 per visitor per hour, 40 a day in total; `@` mentions are defused.
 - **One call at a time.** A second start returns 409 until the first ends.
 - **Claude structured output:** no `minimum`/`maximum` in schemas; thinking is disabled for the
   live meter call for speed.

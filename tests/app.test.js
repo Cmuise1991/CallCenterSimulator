@@ -128,3 +128,50 @@ test('wrong guesses spaced further apart than the lockout period do not add up',
     for (let i = 0; i < 8; i++) { assert.equal((await guess()).status, 401); clock += 16 * 60 * 1000; }
   });
 });
+
+test('the report form files an issue, is off without a token, and is limited per visitor', async () => {
+  await withServer({}, async ({ call }) => {
+    assert.equal((await (await call('/api/config', { headers: pass })).json()).issues, null);
+    assert.equal((await call('/api/issues', { method: 'POST', headers: pass, body: { title: 'Meter froze', details: 'x' } })).status, 503);
+  });
+  const { createIssueReporter } = await import('../server/issues.js');
+  const sent = [];
+  const fetchImpl = async (url, init) => { sent.push({ url, init, body: JSON.parse(init.body) }); return { ok: true, json: async () => ({ number: 7, html_url: 'https://github.com/o/r/issues/7' }) }; };
+  const issues = createIssueReporter({ token: 'tok', repo: 'o/r', fetchImpl });
+  let clock = 5_000_000;
+  await withServer({ issues, now: () => clock }, async ({ call }) => {
+    const post = (body, ip = '4.4.4.4') => call('/api/issues', { method: 'POST', headers: { ...pass, 'x-forwarded-for': ip }, body });
+    assert.equal((await call('/api/issues', { method: 'POST', body: { title: 'Meter froze', details: 'x' } })).status, 401, 'needs the passcode');
+    assert.deepEqual((await (await call('/api/config', { headers: pass })).json()).issues, { listUrl: 'https://github.com/o/r/issues' });
+    const short = await post({ title: 'hi', details: 'too short a title' });
+    assert.equal(short.status, 400);
+    assert.match((await short.json()).error, /at least 3 characters/);
+    assert.equal((await post({ title: '   ', details: 'no title' })).status, 400);
+    assert.equal((await post({ title: 'Meter froze', details: '' })).status, 400);
+    assert.equal(sent.length, 0);
+    const ok = await post({ kind: 'bug', title: 'Meter froze   mid-call', details: 'Picked Priya.\nHey @octocat look', name: 'Sam' });
+    assert.equal(ok.status, 201);
+    assert.deepEqual(await ok.json(), { number: 7, url: 'https://github.com/o/r/issues/7' });
+    assert.equal(sent[0].url, 'https://api.github.com/repos/o/r/issues');
+    assert.equal(sent[0].init.headers.Authorization, 'Bearer tok');
+    assert.equal(sent[0].body.title, '[Bug] Meter froze mid-call');
+    assert.deepEqual(sent[0].body.labels, ['bug']);
+    assert.ok(sent[0].body.body.includes('Reported by: Sam'));
+    assert.ok(!sent[0].body.body.includes('@octocat'), 'mentions are defused');
+    for (let i = 0; i < 4; i++) assert.equal((await post({ title: 'Another one', details: 'd' })).status, 201);
+    assert.equal((await post({ title: 'One too many', details: 'd' })).status, 429);
+    assert.equal((await post({ title: 'Someone else', details: 'd' }, '5.5.5.5')).status, 201);
+    clock += 61 * 60 * 1000;
+    assert.equal((await post({ title: 'An hour later', details: 'd' })).status, 201);
+  });
+});
+
+test('a report GitHub refuses comes back as an error, not a crash', async () => {
+  const { createIssueReporter } = await import('../server/issues.js');
+  const issues = createIssueReporter({ token: 'bad', repo: 'o/r', fetchImpl: async () => ({ ok: false, status: 401, json: async () => ({ message: 'Bad credentials' }) }) });
+  await withServer({ issues }, async ({ call }) => {
+    const res = await call('/api/issues', { method: 'POST', headers: pass, body: { title: 'Meter froze', details: 'd' } });
+    assert.equal(res.status, 502);
+    assert.match((await res.json()).error, /Bad credentials/);
+  });
+});

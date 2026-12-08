@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computeVerdict, clampLevel } from '../server/levels.js';
 import { normalizeNumber, parseAllowlist, maskNumber } from '../server/phone.js';
-import { parseProfile, loadProfiles, loadBasePrompt, assemblePrompt, cleanBasePrompt, extractPlaybook, publicProfile } from '../server/profiles.js';
+import { parseProfile, loadProfiles, withVoiceProvider, loadBasePrompt, assemblePrompt, cleanBasePrompt, extractPlaybook, publicProfile } from '../server/profiles.js';
 import { extractRulebook } from '../server/judge.js';
 import { buildAssistant } from '../server/vapi.js';
 
@@ -85,4 +85,18 @@ test('assistant waits for the rep, carries the secret, and can hang up', () => {
   assert.deepEqual(a.model.tools, [{ type: 'endCall' }]);
   assert.ok(a.serverMessages.includes('end-of-call-report') && a.serverMessages.includes('transcript'));
   assert.ok(a.name.length <= 40);
+  assert.equal(a.voice.provider, 'cartesia');
+  assert.equal(a.voice.fallbackPlan, undefined);
+});
+
+test('VOICE_PROVIDER=11labs swaps every caller to ElevenLabs with their own voice as fallback', () => {
+  for (const p of loadProfiles()) {
+    assert.equal(withVoiceProvider(p, ''), p, 'unset leaves the profile alone');
+    const e = withVoiceProvider(p, '11labs');
+    const a = buildAssistant({ profile: e, systemPrompt: 'P', webhookUrl: 'https://x.example/h', webhookSecret: 's', model: 'm', maxDurationSeconds: 420 });
+    assert.equal(a.voice.provider, '11labs');
+    assert.equal(a.voice.voiceId, p.elevenLabsVoiceId);
+    assert.ok(a.voice.speed >= 0.7 && a.voice.speed <= 1.2);
+    assert.deepEqual(a.voice.fallbackPlan.voices, [{ provider: 'cartesia', voiceId: p.voiceId, model: 'sonic-3' }]);
+  }
 });

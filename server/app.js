@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { CallError } from './calls.js';
+import { IssueError } from './issues.js';
 import { LEVELS } from './levels.js';
 import { maskNumber } from './phone.js';
 import { publicProfile } from './profiles.js';
@@ -24,6 +25,11 @@ export const MAX_WRONG_GUESSES = 5;
 export const LOCKOUT_MS = 15 * 60 * 1000;
 const MAX_TRACKED_VISITORS = 5000;
 
+// Report form: each visitor, and the page as a whole, can only file so many issues, so the
+// public repo cannot be flooded through it.
+export const REPORTS_PER_VISITOR_PER_HOUR = 5;
+export const REPORTS_PER_DAY = 40;
+
 // The server sits behind a tunnel, so every request arrives from localhost. The tunnel
 // (Cloudflare or Tailscale) puts the real visitor last in X-Forwarded-For; earlier entries
 // can be made up by the visitor, so only the last one is used.
@@ -32,7 +38,7 @@ function visitorKey(req) {
   return forwarded.at(-1) || req.socket?.remoteAddress || 'unknown';
 }
 
-export function createApp({ manager, profiles, allowedNumbers, passcode, webhookSecret, playbook = { calming: [], escalating: [] }, webCallsEnabled = false, isReady = () => true, log = () => {}, now = () => Date.now() }) {
+export function createApp({ manager, profiles, allowedNumbers, passcode, webhookSecret, playbook = { calming: [], escalating: [] }, webCallsEnabled = false, issues = null, isReady = () => true, log = () => {}, now = () => Date.now() }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '2mb' }));
@@ -84,6 +90,7 @@ export function createApp({ manager, profiles, allowedNumbers, passcode, webhook
       profiles: profiles.map(publicProfile),
       playbook,
       webCalls: webCallsEnabled,
+      issues: issues ? { listUrl: issues.listUrl } : null,
       numbers: allowedNumbers.map((n, i) => ({ id: i, label: maskNumber(n) })),
     });
   });
@@ -119,6 +126,26 @@ export function createApp({ manager, profiles, allowedNumbers, passcode, webhook
       res.json(await manager.endCall(req.params.id));
     } catch (err) {
       res.status(err instanceof CallError ? err.status : 502).json({ error: err.message });
+    }
+  });
+
+  // Report form -> a GitHub issue on the project's repo.
+  const reportTimes = []; // { at, key } for the last day
+  api.post('/issues', async (req, res) => {
+    if (!issues) return res.status(503).json({ error: 'The report form is not set up on this server.' });
+    const key = visitorKey(req);
+    const t = now();
+    while (reportTimes.length && t - reportTimes[0].at > 24 * 3600 * 1000) reportTimes.shift();
+    const mine = reportTimes.filter((r) => r.key === key && t - r.at < 3600 * 1000).length;
+    if (mine >= REPORTS_PER_VISITOR_PER_HOUR) return res.status(429).json({ error: 'You have sent a lot of reports in the last hour. Try again later.' });
+    if (reportTimes.length >= REPORTS_PER_DAY) return res.status(429).json({ error: 'The report form has reached its limit for today. Try again tomorrow.' });
+    try {
+      const filed = await issues.submit(req.body ?? {});
+      reportTimes.push({ at: t, key });
+      res.status(201).json(filed);
+    } catch (err) {
+      if (!(err instanceof IssueError) || err.status !== 400) log('report failed', err.message);
+      res.status(err instanceof IssueError ? err.status : 500).json({ error: err instanceof IssueError ? err.message : 'The report could not be sent.' });
     }
   });
 

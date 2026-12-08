@@ -7,6 +7,10 @@ it into the base prompt (`../customer.md`).
   `starting_level` fills `{{starting_level}}`, `card_line` is the one-line story on the card,
   `voice` describes the voice wanted;
   `voice_provider` and `voice_id` are what Vapi actually uses (`voice_name` is only a label).
+  `elevenlabs_voice_id` is the ElevenLabs voice, which the server uses by default; the
+  `voice_id` voice is then the fallback if ElevenLabs fails. `VOICE_PROVIDER=cartesia` in `.env`
+  uses `voice_id` directly. `voice_speed`
+  (0.7 to 1.2) sets the pace of the ElevenLabs voice.
 - `rep_offer` is a sample line the rep can say to offer the fix. It is shown on the page's cheat
   sheet and is never sent to the caller agent.
 - Everything below the frontmatter fills `{{profile}}`.

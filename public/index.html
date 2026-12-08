@@ -41,6 +41,7 @@
       <div class="tabs" role="tablist">
         <button class="tab" type="button" role="tab" id="tab-call" data-tab="call" aria-selected="true" aria-controls="panel-call">Take a call</button>
         <button class="tab" type="button" role="tab" id="tab-sheet" data-tab="sheet" aria-selected="false" aria-controls="panel-sheet">Cheat sheet</button>
+        <button class="tab" type="button" role="tab" id="tab-report" data-tab="report" aria-selected="false" aria-controls="panel-report" hidden>Report an issue</button>
       </div>
 
       <div class="tab-panel panel-call" id="panel-call" role="tabpanel" aria-labelledby="tab-call">
@@ -176,6 +177,43 @@
           </article>
         </div>
       </div>
+      <div class="tab-panel panel-report" id="panel-report" role="tabpanel" aria-labelledby="tab-report">
+        <div class="playbook-head">
+          <p class="eyebrow">Something broke, or could be better?</p>
+          <h1>Report an issue.</h1>
+          <p class="lede">Tell us what happened and it goes straight onto the project's to-do list. No account needed.</p>
+        </div>
+
+        <form class="report-form" id="report-form" autocomplete="off">
+          <label class="field">
+            <span class="field-label">What kind of report is it?</span>
+            <select id="report-kind">
+              <option value="bug">Something did not work</option>
+              <option value="idea">An idea to make it better</option>
+              <option value="other">Other feedback</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">Title</span>
+            <input id="report-title" type="text" minlength="3" maxlength="120" placeholder="The meter froze halfway through the call" required>
+          </label>
+          <label class="field">
+            <span class="field-label">What happened?</span>
+            <textarea id="report-details" rows="7" maxlength="4000" placeholder="Which caller you picked, phone or browser, what you did, what you expected, and what happened instead." required></textarea>
+          </label>
+          <label class="field">
+            <span class="field-label">Your name (optional)</span>
+            <input id="report-name" type="text" maxlength="60" placeholder="So we can ask you a follow-up question">
+          </label>
+          <p class="report-public"><strong>This is posted publicly</strong> on the project's GitHub page, including your name if you give it. Leave out phone numbers and anything private.</p>
+          <div class="report-actions">
+            <button class="btn btn-primary" type="submit" id="report-submit">Send report</button>
+            <a class="link" id="report-list" href="#" target="_blank" rel="noopener">See what has been reported</a>
+          </div>
+          <p class="form-error" id="report-error" role="alert"></p>
+          <p class="report-done" id="report-done" role="status" hidden></p>
+        </form>
+      </div>
     </section>
 
     <!-- 3. Live call -->
@@ -269,6 +307,7 @@
 
         <div class="result-actions">
           <button class="btn btn-primary" id="again-btn">Take another call</button>
+          <button class="btn btn-ghost" id="report-btn" hidden>Report an issue</button>
         </div>
       </div>
     </section>

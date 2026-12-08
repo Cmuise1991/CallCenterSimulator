@@ -5,8 +5,11 @@ card_line: Retired, bill jumped with no warning
 starting_level: 2
 voice: older man, slower pace
 voice_provider: cartesia
-voice_id: a0e99841-438c-4a64-b679-ae501e7d6091
-voice_name: Barbershop Man (weathered, used in 15.08)
+voice_id: c99d36f3-5ffd-4253-803a-535c1bc9c306
+voice_name: Griffin - Narrator, elderly man (not auditioned yet)
+elevenlabs_voice_id: pqHfZKP75CvOlQylNhV4
+elevenlabs_voice_name: Bill (older man, measured)
+voice_speed: 0.9
 rep_offer: Mr. Pruitt, a discount on your account ran out and nobody told you. That's on us. I'm putting your bill back to sixty-five dollars and refunding the forty-five.
 ---
 ## Who you are

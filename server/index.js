@@ -6,9 +6,10 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { createApp } from './app.js';
 import { createCallManager } from './calls.js';
+import { createIssueReporter } from './issues.js';
 import { createJudge, extractRulebook } from './judge.js';
 import { parseAllowlist } from './phone.js';
-import { assemblePrompt, cleanBasePrompt, extractPlaybook, loadBasePrompt, loadProfiles } from './profiles.js';
+import { assemblePrompt, cleanBasePrompt, extractPlaybook, loadBasePrompt, loadProfiles, withVoiceProvider } from './profiles.js';
 import { startQuickTunnel } from './tunnel.js';
 import { buildAssistant, createVapiClient } from './vapi.js';
 
@@ -34,7 +35,7 @@ if (!allowedNumbers.length) {
 }
 
 // Prompts are read once at start-up. Restart the server after editing anything in prompts/.
-const profiles = loadProfiles();
+const profiles = loadProfiles().map((p) => withVoiceProvider(p, env.VOICE_PROVIDER?.trim() || '11labs'));
 const basePrompt = loadBasePrompt();
 for (const p of profiles) {
   assemblePrompt(basePrompt, p); // fail now, not mid-demo, if a slot is unfilled
@@ -77,12 +78,18 @@ const manager = createCallManager({
   }),
 });
 
+// The report form files issues on the project's GitHub repo. Off until a token is set.
+const issueRepo = env.GITHUB_REPO?.trim() || 'Cmuise1991/CallCenterSimulator';
+const issues = env.GITHUB_TOKEN?.trim() ? createIssueReporter({ token: env.GITHUB_TOKEN.trim(), repo: issueRepo }) : null;
+log(issues ? `Report form files issues on ${issueRepo}` : 'GITHUB_TOKEN is not set: the report form is switched off.');
+
 const app = createApp({
   manager,
   profiles,
   playbook: extractPlaybook(cleanBasePrompt(basePrompt)),
   allowedNumbers,
   webCallsEnabled: Boolean(vapiPublicKey),
+  issues,
   passcode: env.PAGE_PASSCODE.trim(),
   webhookSecret: env.VAPI_WEBHOOK_SECRET.trim(),
   isReady: () => Boolean(publicUrl),
@@ -96,6 +103,7 @@ setInterval(() => {
 
 app.listen(port, async () => {
   log(`Customer Call Simulator listening on http://localhost:${port}`);
+  log(`Voices: ${[...new Set(profiles.map((p) => p.voiceProvider))].join(', ')}`);
   log(`${profiles.length} callers loaded, ${allowedNumbers.length} number(s) on the allowlist`);
   if (publicUrl) return log(`Public address (from .env): ${publicUrl}`);
   try {

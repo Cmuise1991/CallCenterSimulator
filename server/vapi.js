@@ -2,6 +2,16 @@
 
 const VAPI_BASE = 'https://api.vapi.ai';
 
+// Provider-specific voice settings.
+function voiceFor(provider, voiceId, speed) {
+  if (provider === 'cartesia') return { provider, voiceId, model: 'sonic-3' };
+  if (provider === '11labs') {
+    // Lower stability lets the voice swing with the caller's mood instead of reading evenly.
+    return { provider, voiceId, model: 'eleven_turbo_v2_5', stability: 0.4, similarityBoost: 0.75, ...(speed ? { speed } : {}) };
+  }
+  return { provider, voiceId };
+}
+
 // The whole assistant is sent with each call, so prompts/ stays the single source of truth
 // and nothing has to be kept in sync in the Vapi dashboard.
 export function buildAssistant({ profile, systemPrompt, webhookUrl, webhookSecret, model, maxDurationSeconds }) {
@@ -18,9 +28,11 @@ export function buildAssistant({ profile, systemPrompt, webhookUrl, webhookSecre
       tools: [{ type: 'endCall' }],
     },
     voice: {
-      provider: profile.voiceProvider,
-      voiceId: profile.voiceId,
-      ...(profile.voiceProvider === 'cartesia' ? { model: 'sonic-3' } : {}),
+      ...voiceFor(profile.voiceProvider, profile.voiceId, profile.voiceSpeed),
+      // If the main voice provider fails mid-call, Vapi switches to this one.
+      ...(profile.fallbackVoiceProvider && profile.fallbackVoiceId
+        ? { fallbackPlan: { voices: [voiceFor(profile.fallbackVoiceProvider, profile.fallbackVoiceId)] } }
+        : {}),
     },
     transcriber: { provider: 'deepgram', model: 'nova-3', language: 'en' },
     // A transient assistant gets no org credential attached, so the secret travels as a header.

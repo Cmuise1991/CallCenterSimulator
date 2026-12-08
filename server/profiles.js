@@ -33,6 +33,9 @@ export function parseProfile(text) {
     voiceProvider: meta.voice_provider ?? '',
     voiceId: meta.voice_id ?? '',
     voiceName: meta.voice_name ?? '',
+    voiceSpeed: Number(meta.voice_speed) || null,
+    elevenLabsVoiceId: meta.elevenlabs_voice_id ?? '',
+    elevenLabsVoiceName: meta.elevenlabs_voice_name ?? '',
     repOffer: meta.rep_offer ?? '',
     body: m[2].trim(),
   };
@@ -78,6 +81,21 @@ export function loadProfiles(dir = path.join(PROMPTS_DIR, 'profiles')) {
   const ids = new Set(profiles.map((p) => p.id));
   if (ids.size !== profiles.length) throw new Error('two profiles share the same id');
   return profiles;
+}
+
+// With provider "11labs" (the server's default) each caller uses their ElevenLabs voice and the
+// profile's own voice becomes the fallback. Anything else, such as VOICE_PROVIDER=cartesia,
+// leaves the profile as written.
+export function withVoiceProvider(profile, provider) {
+  if (String(provider ?? '').trim().toLowerCase() !== '11labs' || !profile.elevenLabsVoiceId) return profile;
+  return {
+    ...profile,
+    voiceProvider: '11labs',
+    voiceId: profile.elevenLabsVoiceId,
+    voiceName: profile.elevenLabsVoiceName,
+    fallbackVoiceProvider: profile.voiceProvider,
+    fallbackVoiceId: profile.voiceId,
+  };
 }
 
 export function loadBasePrompt(file = path.join(PROMPTS_DIR, 'customer.md')) {

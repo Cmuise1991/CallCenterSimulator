@@ -5,8 +5,11 @@ card_line: Café owner, three days without internet
 starting_level: 4
 voice: any adult voice
 voice_provider: cartesia
-voice_id: 248be419-c632-4f23-adf1-5324ed7dbf1d
-voice_name: Professional Woman (not auditioned yet)
+voice_id: ea93f57f-7c71-4d79-aeaa-0a39b150f6ca
+voice_name: Diana - Gentle Mom (not auditioned yet)
+elevenlabs_voice_id: XrExE9yKIg1WjnnlVkGX
+elevenlabs_voice_name: Matilda (professional woman, alto)
+voice_speed: 1
 rep_offer: I'm booking a technician for eight tomorrow morning and crediting the three days you've been down. I will call you myself at nine to confirm they arrived.
 ---
 ## Who you are

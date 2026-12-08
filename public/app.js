@@ -91,6 +91,11 @@ function renderSetup() {
     );
     hints.append(card);
   });
+  // The report form only shows when the server can file issues.
+  const reports = state.config.issues;
+  $('tab-report').hidden = !reports;
+  $('report-btn').hidden = !reports;
+  if (reports) $('report-list').href = reports.listUrl;
   setTab('call');
   selectProfile(null);
 }
@@ -405,6 +410,32 @@ $('again-btn').addEventListener('click', () => {
   state.call = null;
   renderSetup();
   setView('setup');
+});
+
+// ---------- Report an issue ----------
+$('report-btn').addEventListener('click', () => { stopPolling(); state.call = null; renderSetup(); setView('setup'); setTab('report'); });
+
+$('report-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const button = $('report-submit');
+  $('report-error').textContent = '';
+  $('report-done').hidden = true;
+  button.disabled = true;
+  button.textContent = 'Sending…';
+  try {
+    const filed = await api('/issues', { method: 'POST', body: JSON.stringify({ kind: $('report-kind').value, title: $('report-title').value, details: $('report-details').value, name: $('report-name').value }) });
+    const done = $('report-done');
+    const link = el('a', 'link', `report #${filed.number}`);
+    link.href = filed.url; link.target = '_blank'; link.rel = 'noopener';
+    done.replaceChildren('Thank you. Your report was filed as ', link, '.');
+    done.hidden = false;
+    $('report-title').value = '';
+    $('report-details').value = '';
+  } catch (err) {
+    $('report-error').textContent = err.message;
+  }
+  button.disabled = false;
+  button.textContent = 'Send report';
 });
 
 // ---------- start ----------

@@ -172,7 +172,7 @@ body[data-view="gate"] .view-gate { display: grid; }
 .tab[aria-selected="true"] { color: var(--paper); border-bottom-color: var(--paper); }
 .tab:focus-visible, .link:focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
 .tab-panel { display: none; }
-.view-setup[data-tab="call"] .panel-call, .view-setup[data-tab="sheet"] .panel-sheet { display: block; animation: rise 400ms cubic-bezier(.2,.7,.2,1) both; }
+.view-setup[data-tab="call"] .panel-call, .view-setup[data-tab="sheet"] .panel-sheet, .view-setup[data-tab="report"] .panel-report { display: block; animation: rise 400ms cubic-bezier(.2,.7,.2,1) both; }
 .link { appearance: none; background: none; border: 0; padding: 0; font: inherit; color: var(--paper); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 
 /* Caller brief: what the selected caller wants and what moves them */
@@ -225,6 +225,20 @@ body[data-view="gate"] .view-gate { display: grid; }
 .hint-label { font-family: var(--mono); font-size: .7rem; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
 .hint-sore .hint-label { color: var(--l5); } .hint-soft .hint-label { color: var(--l1); } .hint-say .hint-label { color: var(--l3); }
 .hint-say p { color: var(--paper); }
+
+/* Report an issue */
+.report-form { display: flex; flex-direction: column; gap: 1.2rem; max-width: 44rem; }
+.report-form input, .report-form select, .report-form textarea { width: 100%; }
+textarea { font-family: var(--body); font-size: 1rem; line-height: 1.5; color: var(--paper); background: var(--ink-2); border: 1px solid var(--line); border-radius: 4px; padding: .85rem 1rem; resize: vertical; }
+textarea:focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
+.report-form ::placeholder { color: #6f7884; }
+.report-public { margin: 0; padding: .9rem 1.1rem; border: 1px solid color-mix(in srgb, var(--l3) 50%, var(--line)); border-radius: 6px; background: color-mix(in srgb, var(--l3) 7%, transparent); color: #cfc8bc; font-size: .95rem; }
+.report-public strong { color: var(--paper); font-weight: 600; }
+.report-actions { display: flex; align-items: center; gap: 1.4rem; flex-wrap: wrap; }
+.report-form .form-error { margin: 0; }
+.report-form .form-error:empty { display: none; }
+.report-done { margin: 0; padding: .9rem 1.1rem; border: 1px solid var(--l1); border-radius: 6px; background: color-mix(in srgb, var(--l1) 10%, transparent); }
+.result-actions { display: flex; gap: .8rem; flex-wrap: wrap; }
 
 /* 3. Live */
 .live-grid { display: grid; grid-template-columns: minmax(15rem, 21rem) minmax(0, 1fr); gap: clamp(1.5rem, 4vw, 4rem); align-items: start; }

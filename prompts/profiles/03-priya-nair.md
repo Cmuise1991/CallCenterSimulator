@@ -5,8 +5,11 @@ card_line: Works from home, connection drops every afternoon
 starting_level: 3
 voice: woman in her thirties, quick and precise
 voice_provider: cartesia
-voice_id: 694f9389-aac1-45b6-b726-9d9369183238
-voice_name: Sarah (not auditioned yet)
+voice_id: f786b574-daa5-4673-aa0c-cbe3e8534c02
+voice_name: Katie - Friendly Fixer (not auditioned yet)
+elevenlabs_voice_id: hpp4J3VqNfWAUOO0d1Us
+elevenlabs_voice_name: Bella (bright, professional woman)
+voice_speed: 1.1
 rep_offer: I won't ask you to restart the modem again. I'm running a line test now and booking a technician to check the line outside. The ticket stays open until it's fixed, and I'm crediting you for the two weeks.
 ---
 ## Who you are

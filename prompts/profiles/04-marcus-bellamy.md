@@ -7,6 +7,9 @@ voice: man in his forties, loud and blunt
 voice_provider: cartesia
 voice_id: 34575e71-908f-4ab6-ab54-b08c95d6597d
 voice_name: New York Man (clipped, used in 15.08)
+elevenlabs_voice_id: pNInz6obpgDQGcFmaJgB
+elevenlabs_voice_name: Adam (dominant, firm man)
+voice_speed: 1
 rep_offer: I'm closing the account and clearing the two hundred and eighty dollars myself, right now, while you're on the line. We'll withdraw the collections file and I'll send written confirmation with my name on it for the bank.
 ---
 ## Who you are
