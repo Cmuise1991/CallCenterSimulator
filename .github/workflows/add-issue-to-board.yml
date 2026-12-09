@@ -1,0 +1,31 @@
+# Puts every new issue on the project board and fills its "Created at" column.
+# Needs a repository secret PROJECT_TOKEN: a classic personal access token with the "project"
+# scope. The built-in GITHUB_TOKEN cannot write to a user-owned project.
+name: Add issue to project board
+
+on:
+  issues:
+    types: [opened, reopened, transferred]
+
+permissions: {}
+
+jobs:
+  add:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+      PROJECT_OWNER: ${{ github.repository_owner }}
+      PROJECT_NUMBER: 2
+      ISSUE_URL: ${{ github.event.issue.html_url }}
+      CREATED_AT: ${{ github.event.issue.created_at }}
+      TZ: America/Halifax
+    steps:
+      - name: Add the issue and stamp its creation time
+        run: |
+          # Adding an issue that is already on the board returns the existing item.
+          item=$(gh project item-add "$PROJECT_NUMBER" --owner "$PROJECT_OWNER" --url "$ISSUE_URL" --format json --jq .id)
+          project=$(gh project view "$PROJECT_NUMBER" --owner "$PROJECT_OWNER" --format json --jq .id)
+          field=$(gh project field-list "$PROJECT_NUMBER" --owner "$PROJECT_OWNER" --format json \
+            --jq '.fields[] | select(.name == "Created at") | .id')
+          gh project item-edit --project-id "$project" --id "$item" --field-id "$field" \
+            --text "$(date -d "$CREATED_AT" '+%Y-%m-%d %H:%M %Z')"
